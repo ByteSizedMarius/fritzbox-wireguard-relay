@@ -8,7 +8,7 @@ Designed for Linux, tested on Debian 12.
 
 Your FritzBox can run a WireGuard server, but it may only have an IPv6 address (based on ISP and contract). When you're on an IPv4-only network (some mobile networks, hotel wifi, etc.), you will not be able to reach the FritzBox.
 
-This tool helps set up a VPS as a relay. A cheap (or even free) VPS will most likely be enough, as long as it has both, an IPv4 and IPv6 address. The relay accepts IPv4 connections from your devices (wg0) and forwards traffic to your FritzBox over IPv6 (wg1).
+This tool helps set up a VPS as a relay. A cheap (or even free) VPS will most likely be enough, as long as it has both, an IPv4 and IPv6 address. The relay accepts IPv4 connections from your devices (`wg0`) and forwards traffic to your FritzBox over IPv6 (`wg1`).
 
 ## Prerequisites
 
@@ -67,7 +67,7 @@ The setup wizard offers two routing modes. Full tunnel routes all traffic throug
 | Relay bandwidth usage     | All traffic               | Only home LAN traffic             |
 | Additional software       | None                      | dnsmasq                           |
 | DNS for external domains  | Via FritzBox              | Via Quad9, configurable (dnsmasq) |
-| DNS for fritz.box         | Via FritzBox              | Via FritzBox (through dnsmasq)    |
+| DNS for fritz.box         | Via FritzBox              | Via FritzBox (only FB IPs + *.fritz.box routed through VPN) |
 
 ## Adding a Client
 
@@ -94,14 +94,18 @@ Performs:
 
 ## Troubleshooting
 
-### VPS has IPv6 address but can't reach FritzBox
+### VPS can't reach FritzBox's IPv6 endpoint
 
-Some VPS providers assign an IPv6 address via DHCPv6 but it expires or isn't requested on boot. If your relay can't reach the FritzBox's IPv6 endpoint, add this to `/etc/wireguard/wg1.conf`:
+Some VPS providers assign IPv6 via DHCPv6, which can expire or fail on boot. Configure a static IPv6 address instead (check your provider's documentation).
+
+### Routing specific domains through the VPN
+
+In split tunnel mode, dnsmasq handles DNS. To route queries for specific domains through your home network (e.g., to a local DNS server), add entries to `/etc/dnsmasq.d/wg-relay.conf`:
 
 ```ini
-PostUp = if ! ip -6 addr show scope global | grep -q inet6; then dhclient -6 eth0 && sleep 2; fi
+server=/example.com/<dns-server-ip>
 ```
 
-Replace `eth0` with your actual network interface (check with `ip link`).
+This forwards all `*.example.com` queries to a DNS server on your home network (e.g., Pi-hole, Unbound), while other queries continue to use the configured public DNS.
 
-This requests an IPv6 address via DHCPv6 before WireGuard tries to connect.
+Restart dnsmasq after changes: `systemctl restart dnsmasq`
